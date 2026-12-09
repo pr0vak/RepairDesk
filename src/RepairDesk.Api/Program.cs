@@ -2,7 +2,6 @@ using RepairDesk.Api.Extensions;
 using Microsoft.AspNetCore.Identity;
 using RepairDesk.Api.Models;
 using RepairDesk.Api.Data;
-using RepairDesk.Api.Options;
 using RepairDesk.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,7 +15,7 @@ builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
-builder.Services.AddOptions<JwtOptions>().BindConfiguration("Jwt");
+builder.Services.AddJwtAuthenticateConfiguration();
 
 var app = builder.Build();
 
@@ -31,6 +30,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

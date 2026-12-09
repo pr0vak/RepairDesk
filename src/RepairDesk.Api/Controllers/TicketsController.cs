@@ -1,0 +1,144 @@
+using System.IdentityModel.Tokens.Jwt;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using RepairDesk.Api.Contracts.Tickets;
+using RepairDesk.Api.Data;
+using RepairDesk.Api.Models;
+
+namespace RepairDesk.Api.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    public class TicketsController(RepairDeskDbContext dbContext) : ControllerBase
+    {
+        [HttpGet("{id:int}")]
+        [Authorize(Roles = nameof(UserRole.Client))]
+        public async Task<ActionResult<TicketResponse>> GetById(int id, CancellationToken cancellationToken)
+        {
+            var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+
+            if (!Guid.TryParse(subject, out var clientId))
+            {
+                return Unauthorized();
+            }
+
+            var ticket = await dbContext.Tickets
+                .AsNoTracking()
+                .SingleOrDefaultAsync(t => t.ClientId == clientId && t.Id == id, cancellationToken);
+
+            if (ticket is null)
+            {
+                return NotFound();
+            }
+
+            var historyRows = await (
+                from entry in dbContext.TicketHistoryEntries
+                join author in dbContext.Users on entry.ActorId equals author.Id
+                where entry.TicketId == ticket.Id
+                orderby entry.OccurredAt, entry.Id
+                select new { entry.OccurredAt, Author = author.FirstName, entry.Status }
+            )
+            .Select(h => new TicketHistoryEntryResponse
+            {
+                OccurredAt = h.OccurredAt,
+                Author = h.Author,
+                Status = h.Status.ToString()
+            })
+            .ToListAsync(cancellationToken);
+
+            var ticketResponse = new TicketResponse
+            {
+                Id = ticket.Id,
+                DeviceModel = ticket.DeviceModel,
+                Problem = ticket.Problem,
+                Status = ticket.Status.ToString(),
+                CreatedAt = ticket.CreatedAt,
+                History = historyRows
+            };
+
+            return Ok(ticketResponse);
+        }
+
+        [HttpPost]
+        [Authorize(Roles = nameof(UserRole.Client))]
+        public async Task<ActionResult<TicketResponse>> Create(
+            [FromBody] CreateTicketRequest createTicketRequest, CancellationToken cancellationToken)
+        {
+            var deviceModel = createTicketRequest.DeviceModel?.Trim() ?? string.Empty;
+
+            if (deviceModel.Length is < 1 or > 120)
+            {
+                ModelState.AddModelError("deviceModel", "Укажите модель устройства длиной от 1 до 120 символов.");
+            }
+
+            var problem = createTicketRequest.Problem?.Trim() ?? string.Empty;
+
+            if (problem.Length is < 1 or > 2000)
+            {
+                ModelState.AddModelError("problem", "Укажите описание проблемы длиной от 1 до 2000 символов.");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                return ValidationProblem(ModelState);
+            }
+
+            var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+
+            if (!Guid.TryParse(subject, out var clientId))
+            {
+                return Unauthorized();
+            }
+
+            var authorName = await dbContext.Users
+                .Where(user => user.Id == clientId)
+                .Select(user => user.FirstName)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (authorName is null)
+            {
+                return Unauthorized();
+            }
+
+            var now = DateTime.UtcNow;
+            var ticket = new Ticket
+            {
+                ClientId = clientId,
+                DeviceModel = deviceModel,
+                Problem = problem,
+                CreatedAt = now
+            };
+            var ticketHistoryEntry = new TicketHistoryEntry
+            {
+                Ticket = ticket,
+                ActorId = clientId,
+                Status = ticket.Status,
+                OccurredAt = now
+            };
+
+            dbContext.Tickets.Add(ticket);
+            dbContext.TicketHistoryEntries.Add(ticketHistoryEntry);
+            await dbContext.SaveChangesAsync(cancellationToken);
+
+            var ticketResponse = new TicketResponse
+            {
+                Id = ticket.Id,
+                DeviceModel = ticket.DeviceModel,
+                Problem = ticket.Problem,
+                Status = ticket.Status.ToString(),
+                CreatedAt = now,
+                History = [
+                    new()
+                    {
+                        OccurredAt = now,
+                        Author = authorName,
+                        Status = ticket.Status.ToString()
+                    }
+                ]
+            };
+
+            return CreatedAtAction(nameof(GetById), new { id = ticket.Id }, ticketResponse);
+        }
+    }
+}
