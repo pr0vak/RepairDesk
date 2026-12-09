@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:18
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_DB: repairdesk
+      POSTGRES_USER: repairdesk
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Задай POSTGRES_PASSWORD в файле .env}"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+volumes:
+  postgres_data:
