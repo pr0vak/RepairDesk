@@ -9,29 +9,36 @@ public class DemoUserSeeder(RepairDeskDbContext db, IConfiguration configuration
 {
     public async Task SeedAsync()
     {
-        if (await db.Users.AnyAsync(u => u.Login == "anna"))
+        await SeedUserAsync("anna", "Анна", UserRole.Client, "DemoUsers:Anna:Password");
+        await SeedUserAsync("ivan", "Иван", UserRole.Master, "DemoUsers:Ivan:Password");
+        await SeedUserAsync("olga", "Ольга", UserRole.Master, "DemoUsers:Olga:Password");
+    }
+
+    private async Task SeedUserAsync(string login, string firstName, UserRole role, string passwordKey)
+    {
+        if (await db.Users.AnyAsync(u => u.Login == login))
         {
             return;
         }
-
-        var password = configuration["DemoUsers:Anna:Password"];
+        
+        var password = configuration[passwordKey];
 
         if (string.IsNullOrEmpty(password))
         {
-            throw new InvalidOperationException("Не задан пароль в секции DemoUsers:Anna:Password.");
+            throw new InvalidOperationException($"Не задан пароль для ключа {passwordKey}.");
         }
-
-        var anna = new User
+        
+        var user = new User
         {
-            Login = "anna",
-            FirstName = "Анна",
+            Login = login,
+            FirstName = firstName,
             PasswordHash = string.Empty,
-            Role = UserRole.Client
+            Role = role
         };
-
-        anna.PasswordHash = passwordHasher.HashPassword(anna, password);
-
-        db.Users.Add(anna);
+        
+        user.PasswordHash = passwordHasher.HashPassword(user, password);
+        
+        db.Users.Add(user);
         await db.SaveChangesAsync();
     }
 }

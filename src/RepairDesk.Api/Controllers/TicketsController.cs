@@ -164,8 +164,30 @@ namespace RepairDesk.Api.Controllers
                     Problem = t.Problem,
                     Status = t.Status.ToString(),
                     CreatedAt = t.CreatedAt
-                }).ToListAsync(cancellationToken: cancellationToken);
+                }).ToListAsync(cancellationToken);
             
+            return Ok(tickets);
+        }
+
+        [HttpGet("queue")]
+        [Authorize(Roles = nameof(UserRole.Master))]
+        public async Task<ActionResult<List<TicketListItemResponse>>> GetQueue(CancellationToken cancellationToken)
+        {
+            var tickets = await dbContext.Tickets
+                .AsNoTracking()
+                .Where(t => t.Status == TicketStatus.New)
+                .OrderBy(t => t.CreatedAt)
+                .ThenBy(t => t.Id)
+                .Select(t => new TicketListItemResponse
+                {
+                    Id = t.Id,
+                    DeviceModel = t.DeviceModel,
+                    Problem = t.Problem,
+                    Status = t.Status.ToString(),
+                    CreatedAt = t.CreatedAt
+                })
+                .ToListAsync(cancellationToken);
+
             return Ok(tickets);
         }
     }
