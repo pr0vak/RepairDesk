@@ -140,5 +140,33 @@ namespace RepairDesk.Api.Controllers
 
             return CreatedAtAction(nameof(GetById), new { id = ticket.Id }, ticketResponse);
         }
+
+        [HttpGet("mine")]
+        [Authorize(Roles = nameof(UserRole.Client))]
+        public async Task<ActionResult<List<TicketListItemResponse>>> Mine(CancellationToken cancellationToken)
+        {
+            var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+
+            if (!Guid.TryParse(subject, out var clientId))
+            {
+                return Unauthorized();
+            }
+
+            var tickets = await dbContext.Tickets
+                .AsNoTracking()
+                .Where(t => t.ClientId == clientId)
+                .OrderByDescending(t => t.CreatedAt)
+                .ThenByDescending(t => t.Id)
+                .Select(t => new TicketListItemResponse
+                {
+                    Id = t.Id,
+                    DeviceModel = t.DeviceModel,
+                    Problem = t.Problem,
+                    Status = t.Status.ToString(),
+                    CreatedAt = t.CreatedAt
+                }).ToListAsync(cancellationToken: cancellationToken);
+            
+            return Ok(tickets);
+        }
     }
 }
