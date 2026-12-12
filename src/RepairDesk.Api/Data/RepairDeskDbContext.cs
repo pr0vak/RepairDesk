@@ -34,5 +34,15 @@ public class RepairDeskDbContext(DbContextOptions<RepairDeskDbContext> options) 
         modelBuilder.Entity<Ticket>()
             .Property(ticket => ticket.Problem)
             .HasMaxLength(2000);
+
+        modelBuilder.Entity<Ticket>()
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(ticket => ticket.MasterId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Ticket>()
+            .Property(ticket => ticket.Result)
+            .HasMaxLength(2000);
     }
 }

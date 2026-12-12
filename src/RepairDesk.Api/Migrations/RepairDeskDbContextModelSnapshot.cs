@@ -41,8 +41,15 @@ namespace RepairDesk.Api.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
+                    b.Property<Guid?>("MasterId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Problem")
                         .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Result")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
@@ -52,6 +59,8 @@ namespace RepairDesk.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ClientId");
+
+                    b.HasIndex("MasterId");
 
                     b.ToTable("Tickets");
                 });
@@ -121,6 +130,11 @@ namespace RepairDesk.Api.Migrations
                         .HasForeignKey("ClientId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("RepairDesk.Api.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("MasterId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("RepairDesk.Api.Models.TicketHistoryEntry", b =>
