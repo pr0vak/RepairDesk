@@ -44,5 +44,9 @@ public class RepairDeskDbContext(DbContextOptions<RepairDeskDbContext> options) 
         modelBuilder.Entity<Ticket>()
             .Property(ticket => ticket.Result)
             .HasMaxLength(2000);
+
+        modelBuilder.Entity<Ticket>()
+            .Property(ticket => ticket.Status)
+            .IsConcurrencyToken();
     }
 }

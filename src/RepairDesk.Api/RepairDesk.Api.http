@@ -1,0 +1,76 @@
+### Авторизация Анны (клиент)
+# @name loginAnna
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "login": "anna",
+  "password": "{{annaPassword}}"
+}
+
+### Создание заявки Анны
+# @name createTicket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "deviceModel": "Lenovo ThinkPad",
+  "problem": "Ноутбук выключается при отключении зарядного устройства"
+}
+
+### Авторизация Ивана (мастер)
+# @name loginIvan
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "login": "ivan",
+  "password": "{{ivanPassword}}"
+}
+
+### Очередь новых заявок (Иван)
+GET {{baseUrl}}/api/tickets/queue
+Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
+
+### Иван берёт заявку в работу
+# @name claimTicket
+POST {{baseUrl}}/api/tickets/{{createTicket.response.body.$.id}}/claim
+Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
+
+### Авторизация Ольги (мастер)
+# @name loginOlga
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "login": "olga",
+  "password": "{{olgaPassword}}"
+}
+
+### Ольга пытается забрать занятую заявку
+POST {{baseUrl}}/api/tickets/{{createTicket.response.body.$.id}}/claim
+Authorization: Bearer {{loginOlga.response.body.$.accessToken}}
+
+### Ольга пытается открыть заявку Ивана
+GET {{baseUrl}}/api/tickets/{{createTicket.response.body.$.id}}
+Authorization: Bearer {{loginOlga.response.body.$.accessToken}}
+
+### Иван открывает назначенную ему заявку
+GET {{baseUrl}}/api/tickets/{{createTicket.response.body.$.id}}
+Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
+
+### Анна проверяет свою заявку после назначения мастера
+GET {{baseUrl}}/api/tickets/{{createTicket.response.body.$.id}}
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Создание заявки для проверки конкурентного доступа
+# @name createConcurrentTicket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "deviceModel": "ASUS VivoBook",
+  "problem": "Ноутбук не включается"
+}

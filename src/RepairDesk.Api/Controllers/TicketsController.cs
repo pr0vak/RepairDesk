@@ -13,49 +13,30 @@ namespace RepairDesk.Api.Controllers
     public class TicketsController(RepairDeskDbContext dbContext) : ControllerBase
     {
         [HttpGet("{id:int}")]
-        [Authorize(Roles = nameof(UserRole.Client))]
+        [Authorize(Roles = $"{nameof(UserRole.Client)},{nameof(UserRole.Master)}")]
         public async Task<ActionResult<TicketResponse>> GetById(int id, CancellationToken cancellationToken)
         {
             var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
 
-            if (!Guid.TryParse(subject, out var clientId))
+            if (!Guid.TryParse(subject, out var userId))
             {
                 return Unauthorized();
             }
 
+            var isMaster = User.IsInRole(nameof(UserRole.Master));
+
             var ticket = await dbContext.Tickets
                 .AsNoTracking()
-                .SingleOrDefaultAsync(t => t.ClientId == clientId && t.Id == id, cancellationToken);
+                .SingleOrDefaultAsync(t => t.Id == id &&
+                    (isMaster ? t.MasterId == userId : t.ClientId == userId), 
+                    cancellationToken);
 
             if (ticket is null)
             {
                 return NotFound();
             }
 
-            var historyRows = await (
-                from entry in dbContext.TicketHistoryEntries
-                join author in dbContext.Users on entry.ActorId equals author.Id
-                where entry.TicketId == ticket.Id
-                orderby entry.OccurredAt, entry.Id
-                select new { entry.OccurredAt, Author = author.FirstName, entry.Status }
-            )
-            .Select(h => new TicketHistoryEntryResponse
-            {
-                OccurredAt = h.OccurredAt,
-                Author = h.Author,
-                Status = h.Status.ToString()
-            })
-            .ToListAsync(cancellationToken);
-
-            var ticketResponse = new TicketResponse
-            {
-                Id = ticket.Id,
-                DeviceModel = ticket.DeviceModel,
-                Problem = ticket.Problem,
-                Status = ticket.Status.ToString(),
-                CreatedAt = ticket.CreatedAt,
-                History = historyRows
-            };
+            var ticketResponse = await BuildTicketResponseAsync(ticket, cancellationToken);
 
             return Ok(ticketResponse);
         }
@@ -189,6 +170,94 @@ namespace RepairDesk.Api.Controllers
                 .ToListAsync(cancellationToken);
 
             return Ok(tickets);
+        }
+
+        [HttpPost("{id:int}/claim")]
+        [Authorize(Roles = nameof(UserRole.Master))]
+        public async Task<ActionResult<TicketResponse>> Claim(int id, CancellationToken cancellationToken)
+        {
+            var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+
+            if (!Guid.TryParse(subject, out var masterId))
+            {
+                return Unauthorized();
+            }
+
+            var ticket = await dbContext.Tickets
+                .SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+            if (ticket is null)
+            {
+                return NotFound();
+            }
+
+            if (ticket.Status != TicketStatus.New)
+            {
+                return Conflict(new { message = "Заявку уже взяли" });
+            }
+
+            ticket.MasterId = masterId;
+            ticket.Status = TicketStatus.InProgress;
+
+            var historyEntry = new TicketHistoryEntry
+            {
+                Ticket = ticket,
+                ActorId = masterId,
+                Status = ticket.Status,
+                OccurredAt = DateTime.UtcNow
+            };
+
+            dbContext.TicketHistoryEntries.Add(historyEntry);
+
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Conflict(new { message = "Заявку уже взяли" });
+            }
+
+            var ticketResponse = await BuildTicketResponseAsync(ticket, cancellationToken);
+
+            return Ok(ticketResponse);
+        }
+
+        private async Task<TicketResponse> BuildTicketResponseAsync(Ticket ticket, CancellationToken cancellationToken)
+        {
+            var masterName = ticket.MasterId.HasValue
+                ? await dbContext.Users
+                    .Where(u => u.Id == ticket.MasterId.Value)
+                    .Select(u => u.FirstName)
+                    .SingleOrDefaultAsync(cancellationToken)
+                : null;
+
+            var historyRows = await (
+                from entry in dbContext.TicketHistoryEntries
+                join author in dbContext.Users on entry.ActorId equals author.Id
+                where entry.TicketId == ticket.Id
+                orderby entry.OccurredAt, entry.Id
+                select new { entry.OccurredAt, Author = author.FirstName, entry.Status }
+            )
+            .Select(h => new TicketHistoryEntryResponse
+            {
+                OccurredAt = h.OccurredAt,
+                Author = h.Author,
+                Status = h.Status.ToString()
+            })
+            .ToListAsync(cancellationToken);
+
+            return new TicketResponse
+            {
+                Id = ticket.Id,
+                DeviceModel = ticket.DeviceModel,
+                Problem = ticket.Problem,
+                Status = ticket.Status.ToString(),
+                MasterName = masterName,
+                Result = ticket.Result,
+                CreatedAt = ticket.CreatedAt,
+                History = historyRows
+            };
         }
     }
 }
