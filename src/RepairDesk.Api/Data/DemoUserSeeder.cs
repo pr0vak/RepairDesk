@@ -10,6 +10,7 @@ public class DemoUserSeeder(RepairDeskDbContext db, IConfiguration configuration
     public async Task SeedAsync()
     {
         await SeedUserAsync("anna", "Анна", UserRole.Client, "DemoUsers:Anna:Password");
+        await SeedUserAsync("dmitry", "Дмитрий", UserRole.Client, "DemoUsers:Dmitry:Password");
         await SeedUserAsync("ivan", "Иван", UserRole.Master, "DemoUsers:Ivan:Password");
         await SeedUserAsync("olga", "Ольга", UserRole.Master, "DemoUsers:Olga:Password");
     }

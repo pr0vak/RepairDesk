@@ -8,6 +8,16 @@ Content-Type: application/json
   "password": "{{annaPassword}}"
 }
 
+### Авторизация Дмитрия (клиент)
+# @name loginDmitry
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "login": "dmitry",
+  "password": "{{dmitryPassword}}"
+}
+
 ### Авторизация Ивана (мастер)
 # @name loginIvan
 POST {{baseUrl}}/api/auth/login
@@ -161,4 +171,48 @@ Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
 
 ### Анна проверяет карточку после получения устройства
 GET {{baseUrl}}/api/tickets/1
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Дмитрий пытается открыть заявку Анны
+GET {{baseUrl}}/api/tickets/1
+Authorization: Bearer {{loginDmitry.response.body.$.accessToken}}
+
+### Мои заявки (Дмитрий)
+GET {{baseUrl}}/api/tickets/mine
+Authorization: Bearer {{loginDmitry.response.body.$.accessToken}}
+
+### Дмитрий пытается открыть очередь мастеров
+GET {{baseUrl}}/api/tickets/queue
+Authorization: Bearer {{loginDmitry.response.body.$.accessToken}}
+
+### Попытка открыть очередь без авторизации
+GET {{baseUrl}}/api/tickets/queue
+
+### Дмитрий пытается создать заявку с моделью из пробелов
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{loginDmitry.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "deviceModel": "     ",
+  "problem": "Ноутбук не включается"
+}
+
+### Мои заявки (Дмитрий)
+GET {{baseUrl}}/api/tickets/mine
+Authorization: Bearer {{loginDmitry.response.body.$.accessToken}}
+
+### Создание заявки для проверки сохранности данных
+# @name persistenceTicket
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "deviceModel": "Dell Inspiron",
+  "problem": "Не работает клавиатура"
+}
+
+### Проверка сохранности заявки после перезапуска
+GET {{baseUrl}}/api/tickets/4
 Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
