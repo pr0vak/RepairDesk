@@ -286,6 +286,56 @@ namespace RepairDesk.Api.Controllers
             return Ok(ticketResponse);
         }
 
+        [HttpPost("{id:int}/issue")]
+        [Authorize(Roles = nameof(UserRole.Master))]
+        public async Task<ActionResult<TicketResponse>> Issue(int id, CancellationToken cancellationToken)
+        {
+            var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+
+            if (!Guid.TryParse(subject, out var masterId))
+            {
+                return Unauthorized();
+            }
+
+            var ticket = await dbContext.Tickets
+                .SingleOrDefaultAsync(t => t.Id == id && t.MasterId == masterId, cancellationToken);
+            
+            if (ticket is null)
+            {
+                return NotFound();
+            }
+
+            if (ticket.Status != TicketStatus.Ready)
+            {
+                return Conflict(new { message = "Заявка не находится в статусе готовности к выдаче" });
+            }
+
+            ticket.Status = TicketStatus.Issued;
+
+            var historyEntry = new TicketHistoryEntry
+            {
+                Ticket = ticket,
+                ActorId = masterId,
+                Status = ticket.Status,
+                OccurredAt = DateTime.UtcNow
+            };
+
+            dbContext.TicketHistoryEntries.Add(historyEntry);
+
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Conflict(new { message = "Статус заявки уже изменился" });
+            }
+
+            var ticketResponse = await BuildTicketResponseAsync(ticket, cancellationToken);
+
+            return Ok(ticketResponse);
+        }
+
         private async Task<TicketResponse> BuildTicketResponseAsync(Ticket ticket, CancellationToken cancellationToken)
         {
             var masterName = ticket.MasterId.HasValue

@@ -8,6 +8,26 @@ Content-Type: application/json
   "password": "{{annaPassword}}"
 }
 
+### Авторизация Ивана (мастер)
+# @name loginIvan
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "login": "ivan",
+  "password": "{{ivanPassword}}"
+}
+
+### Авторизация Ольги (мастер)
+# @name loginOlga
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "login": "olga",
+  "password": "{{olgaPassword}}"
+}
+
 ### Создание заявки Анны
 # @name createTicket
 POST {{baseUrl}}/api/tickets
@@ -19,16 +39,6 @@ Content-Type: application/json
   "problem": "Ноутбук выключается при отключении зарядного устройства"
 }
 
-### Авторизация Ивана (мастер)
-# @name loginIvan
-POST {{baseUrl}}/api/auth/login
-Content-Type: application/json
-
-{
-  "login": "ivan",
-  "password": "{{ivanPassword}}"
-}
-
 ### Очередь новых заявок (Иван)
 GET {{baseUrl}}/api/tickets/queue
 Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
@@ -37,16 +47,6 @@ Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
 # @name claimTicket
 POST {{baseUrl}}/api/tickets/{{createTicket.response.body.$.id}}/claim
 Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
-
-### Авторизация Ольги (мастер)
-# @name loginOlga
-POST {{baseUrl}}/api/auth/login
-Content-Type: application/json
-
-{
-  "login": "olga",
-  "password": "{{olgaPassword}}"
-}
 
 ### Ольга пытается забрать занятую заявку
 POST {{baseUrl}}/api/tickets/{{createTicket.response.body.$.id}}/claim
@@ -127,3 +127,38 @@ Content-Type: application/json
 {
   "result": "   Заменил аккумулятор, проверил работу без зарядки.   "
 }
+
+### Иван пытается повторно завершить ремонт
+POST {{baseUrl}}/api/tickets/1/ready
+Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "result": "Повторное завершение ремонта"
+}
+
+### Анна проверяет результат ремонта
+GET {{baseUrl}}/api/tickets/1
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Иван пытается выдать устройство до завершения ремонта
+POST {{baseUrl}}/api/tickets/2/issue
+Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
+
+### Ольга пытается выдать устройство по чужой заявке
+POST {{baseUrl}}/api/tickets/1/issue
+Authorization: Bearer {{loginOlga.response.body.$.accessToken}}
+
+### Иван выдаёт отремонтированное устройство Анне
+# @name issueTicket
+POST {{baseUrl}}/api/tickets/1/issue
+Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
+
+### Иван выдаёт отремонтированное устройство Анне
+# @name issueTicket
+POST {{baseUrl}}/api/tickets/1/issue
+Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
+
+### Анна проверяет карточку после получения устройства
+GET {{baseUrl}}/api/tickets/1
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
