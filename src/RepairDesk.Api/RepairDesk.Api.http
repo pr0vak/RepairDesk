@@ -74,3 +74,19 @@ Content-Type: application/json
   "deviceModel": "ASUS VivoBook",
   "problem": "Ноутбук не включается"
 }
+
+### Проверка заявки после конкурентного назначения
+GET {{baseUrl}}/api/tickets/{{createConcurrentTicket.response.body.$.id}}
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Мои заявки (Анна)
+GET {{baseUrl}}/api/tickets/mine
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Мои ремонты (Иван)
+GET {{baseUrl}}/api/tickets/mine
+Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
+
+### Мои ремонты (Ольга)
+GET {{baseUrl}}/api/tickets/mine
+Authorization: Bearer {{loginOlga.response.body.$.accessToken}}

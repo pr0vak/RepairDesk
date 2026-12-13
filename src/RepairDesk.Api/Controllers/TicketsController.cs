@@ -123,19 +123,21 @@ namespace RepairDesk.Api.Controllers
         }
 
         [HttpGet("mine")]
-        [Authorize(Roles = nameof(UserRole.Client))]
+        [Authorize(Roles = $"{nameof(UserRole.Client)},{nameof(UserRole.Master)}")]
         public async Task<ActionResult<List<TicketListItemResponse>>> Mine(CancellationToken cancellationToken)
         {
             var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
 
-            if (!Guid.TryParse(subject, out var clientId))
+            if (!Guid.TryParse(subject, out var userId))
             {
                 return Unauthorized();
             }
 
+            var isMaster = User.IsInRole(nameof(UserRole.Master));
+
             var tickets = await dbContext.Tickets
                 .AsNoTracking()
-                .Where(t => t.ClientId == clientId)
+                .Where(t => isMaster ? t.MasterId == userId : t.ClientId == userId)
                 .OrderByDescending(t => t.CreatedAt)
                 .ThenByDescending(t => t.Id)
                 .Select(t => new TicketListItemResponse
