@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using RepairDesk.Api.Models;
 using RepairDesk.Api.Data;
 using RepairDesk.Api.Services;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,7 +14,7 @@ builder.Services.AddScoped<DemoUserSeeder>();
 builder.Services.AddSingleton<JwtTokenService>();
 
 builder.Services.AddControllers();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApiConfiguration();
 
 builder.Services.AddJwtAuthenticateConfiguration();
 
@@ -22,6 +23,7 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.MapScalarApiReference();
 
     await using var scope = app.Services.CreateAsyncScope();
     var seeder = scope.ServiceProvider.GetRequiredService<DemoUserSeeder>();
