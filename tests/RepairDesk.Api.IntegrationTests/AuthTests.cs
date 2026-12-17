@@ -5,19 +5,12 @@ using System.Net.Http.Json;
 
 namespace RepairDesk.Api.IntegrationTests;
 
-public class AuthTests : IClassFixture<RepairDeskWebApplicationFactory>
+public class AuthTests(RepairDeskWebApplicationFactory factory) : IClassFixture<RepairDeskWebApplicationFactory>
 {
-    private readonly RepairDeskWebApplicationFactory _factory;
-
-    public AuthTests(RepairDeskWebApplicationFactory factory)
-    {
-        _factory = factory;
-    }
-
     [Fact]
     public async Task Login_WithValidCredentials_ReturnsAccessToken()
     {
-        using var client = _factory.CreateClient();
+        using var client = factory.CreateClient();
 
         var request = new LoginRequest
         {
@@ -40,7 +33,7 @@ public class AuthTests : IClassFixture<RepairDeskWebApplicationFactory>
     [InlineData("unknown", "Password123!")]
     public async Task Login_WithInvalidCredentials_ReturnsUnauthorized(string login, string password)
     {
-        using var client = _factory.CreateClient();
+        using var client = factory.CreateClient();
 
         var request = new LoginRequest
         {
