@@ -28,7 +28,7 @@ namespace RepairDesk.Api.Controllers
             var ticket = await dbContext.Tickets
                 .AsNoTracking()
                 .SingleOrDefaultAsync(t => t.Id == id &&
-                    (isMaster ? t.MasterId == userId : t.ClientId == userId), 
+                    (isMaster ? t.MasterId == userId : t.ClientId == userId),
                     cancellationToken);
 
             if (ticket is null)
@@ -148,7 +148,7 @@ namespace RepairDesk.Api.Controllers
                     Status = t.Status.ToString(),
                     CreatedAt = t.CreatedAt
                 }).ToListAsync(cancellationToken);
-            
+
             return Ok(tickets);
         }
 
@@ -195,7 +195,7 @@ namespace RepairDesk.Api.Controllers
 
             if (ticket.Status != TicketStatus.New)
             {
-                return Conflict(new { message = "Заявку уже взяли" });
+                return Conflict(new { message = "Заявка больше недоступна для назначения" });
             }
 
             ticket.MasterId = masterId;
@@ -217,7 +217,7 @@ namespace RepairDesk.Api.Controllers
             }
             catch (DbUpdateConcurrencyException)
             {
-                return Conflict(new { message = "Заявку уже взяли" });
+                return Conflict(new { message = "Заявка больше недоступна для назначения" });
             }
 
             var ticketResponse = await BuildTicketResponseAsync(ticket, cancellationToken);
@@ -238,7 +238,7 @@ namespace RepairDesk.Api.Controllers
             }
 
             var ticket = await dbContext.Tickets
-                .SingleOrDefaultAsync(t => t.Id == id &&  t.MasterId == masterId, cancellationToken);
+                .SingleOrDefaultAsync(t => t.Id == id && t.MasterId == masterId, cancellationToken);
 
             if (ticket is null)
             {
@@ -299,7 +299,7 @@ namespace RepairDesk.Api.Controllers
 
             var ticket = await dbContext.Tickets
                 .SingleOrDefaultAsync(t => t.Id == id && t.MasterId == masterId, cancellationToken);
-            
+
             if (ticket is null)
             {
                 return NotFound();
@@ -329,6 +329,60 @@ namespace RepairDesk.Api.Controllers
             catch (DbUpdateConcurrencyException)
             {
                 return Conflict(new { message = "Статус заявки уже изменился" });
+            }
+
+            var ticketResponse = await BuildTicketResponseAsync(ticket, cancellationToken);
+
+            return Ok(ticketResponse);
+        }
+
+        [HttpPost("{id:int}/cancel")]
+        [Authorize(Roles = nameof(UserRole.Client))]
+        public async Task<ActionResult<TicketResponse>> Cancel(int id, CancellationToken cancellationToken)
+        {
+            var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+
+            if (!Guid.TryParse(subject, out var clientId))
+            {
+                return Unauthorized();
+            }
+
+            var ticket = await dbContext.Tickets
+                .SingleOrDefaultAsync(t => t.Id == id && t.ClientId == clientId, cancellationToken);
+
+            if (ticket is null)
+            {
+                return NotFound();
+            }
+
+            if (ticket.Status == TicketStatus.Cancelled)
+            {
+                return Conflict(new { message = "Заявка уже отменена" });
+            }
+
+            if (ticket.Status != TicketStatus.New)
+            {
+                return Conflict(new { message = "Отменить можно только новую заявку" });
+            }
+
+            ticket.Status = TicketStatus.Cancelled;
+            var ticketHistoryEntry = new TicketHistoryEntry
+            {
+                ActorId = clientId,
+                Ticket = ticket,
+                Status = ticket.Status,
+                OccurredAt = DateTime.UtcNow
+            };
+
+            dbContext.TicketHistoryEntries.Add(ticketHistoryEntry);
+
+            try
+            {
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Conflict(new { message = "Состояние заявки изменилось. Обновите данные и повторите попытку." });
             }
 
             var ticketResponse = await BuildTicketResponseAsync(ticket, cancellationToken);

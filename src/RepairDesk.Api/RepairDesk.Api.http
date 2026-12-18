@@ -1,3 +1,9 @@
+@annaPassword = {{$dotenv ANNA_PASSWORD}}
+@dmitryPassword = {{$dotenv DMITRY_PASSWORD}}
+@ivanPassword = {{$dotenv IVAN_PASSWORD}}
+@olgaPassword = {{$dotenv OLGA_PASSWORD}}
+
+###
 ### Авторизация Анны (клиент)
 # @name loginAnna
 POST {{baseUrl}}/api/auth/login
@@ -212,7 +218,41 @@ Content-Type: application/json
   "deviceModel": "Dell Inspiron",
   "problem": "Не работает клавиатура"
 }
-
 ### Проверка сохранности заявки после перезапуска
-GET {{baseUrl}}/api/tickets/4
+GET {{baseUrl}}/api/tickets/{{persistenceTicket.response.body.$.id}}
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Изменение статуса заявки на - Cancelled
+POST {{baseUrl}}/api/tickets/{{createTicketForCancellation.response.body.$.id}}/cancel
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Анна создаёт заявку для проверки отмены
+# @name createTicketForCancellation
+POST {{baseUrl}}/api/tickets
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+Content-Type: application/json
+
+{
+  "deviceModel": "Lenovo ThinkPad",
+  "problem": "Ноутбук не включается"
+}
+
+### Дмитрий пытается отменить чужую заявку (404)
+POST {{baseUrl}}/api/tickets/{{createTicketForCancellation.response.body.$.id}}/cancel
+Authorization: Bearer {{loginDmitry.response.body.$.accessToken}}
+
+### Иван пытается отменить заявку (403)
+POST {{baseUrl}}/api/tickets/{{createTicketForCancellation.response.body.$.id}}/cancel
+Authorization: Bearer {{loginIvan.response.body.$.accessToken}}
+
+### Анна отменяет собственную заявку (200)
+POST {{baseUrl}}/api/tickets/{{createTicketForCancellation.response.body.$.id}}/cancel
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Анна повторно отменяет заявку (409)
+POST {{baseUrl}}/api/tickets/{{createTicketForCancellation.response.body.$.id}}/cancel
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Анна проверяет отменённую заявку (200)
+GET {{baseUrl}}/api/tickets/{{createTicketForCancellation.response.body.$.id}}
 Authorization: Bearer {{loginAnna.response.body.$.accessToken}}

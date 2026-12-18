@@ -232,6 +232,187 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         );
     }
 
+    [Fact]
+    public async Task CancelTicket_WhenOwnerCancelsNewTicket_ReturnsCancelled()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+        var ivanToken = await LoginAsync("ivan", TestUsers.IvanPassword);
+
+        var deviceModel = "model";
+        var problem = "problem";
+        var createdTicket = await CreateTicketAsync(deviceModel, problem, annaToken);
+
+        // Act
+        var cancelledTicket = await CancelTicketAsync(createdTicket.Id, annaToken);
+
+        // Assert
+        Assert.Null(cancelledTicket.MasterName);
+        Assert.Null(cancelledTicket.Result);
+
+        var history = cancelledTicket.History;
+        Assert.Collection(
+            history,
+            entry =>
+            {
+                Assert.Equal(nameof(TicketStatus.New), entry.Status);
+                Assert.Equal("Анна", entry.Author);
+            },
+            entry =>
+            {
+                Assert.Equal(nameof(TicketStatus.Cancelled), entry.Status);
+                Assert.Equal("Анна", entry.Author);
+            }
+        );
+
+        var ivanTickets = await GetQueueAsync(ivanToken);
+        Assert.DoesNotContain(ivanTickets, t => t.Id == createdTicket.Id);
+        var annaTickets = await GetMyTicketsAsync(annaToken);
+        Assert.Contains(annaTickets, t => t.Id == createdTicket.Id && t.Status == nameof(TicketStatus.Cancelled));
+    }
+
+    [Fact]
+    public async Task CancelTicket_WhenTicketBelongsToAnotherClient_ReturnsNotFound()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+        var dmitryToken = await LoginAsync("dmitry", TestUsers.DmitryPassword);
+
+        var deviceModel = "device";
+        var problem = "problem";
+        var createdTicket = await CreateTicketAsync(deviceModel, problem, annaToken);
+
+        // Act
+        using var dmitryCancelTicketResponse = await SendCancelTicketRequestAsync(createdTicket.Id, dmitryToken);
+        Assert.Equal(HttpStatusCode.NotFound, dmitryCancelTicketResponse.StatusCode);
+        var annaTicket = await GetTicketByIdAsync(createdTicket.Id, annaToken);
+
+        // Assert
+        Assert.NotNull(annaTicket);
+        Assert.Equal(nameof(TicketStatus.New), annaTicket.Status);
+    }
+
+    [Fact]
+    public async Task CancelTicket_WhenUserIsMaster_ReturnsForbidden()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+        var ivanToken = await LoginAsync("ivan", TestUsers.IvanPassword);
+
+        var deviceModel = "device";
+        var problem = "problem";
+        var createdTicket = await CreateTicketAsync(deviceModel, problem, annaToken);
+
+        // Act
+        using var ivanCancelTicketResponse = await SendCancelTicketRequestAsync(createdTicket.Id, ivanToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Forbidden, ivanCancelTicketResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task CancelTicket_WhenTicketAlreadyCancelled_ReturnsConflict()
+    {
+        // Arrange
+        var token = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        var deviceModel = "device";
+        var problem = "problem";
+        var created = await CreateTicketAsync(deviceModel, problem, token);
+        await CancelTicketAsync(created.Id, token);
+
+        // Act
+        using var secondResponse = await SendCancelTicketRequestAsync(created.Id, token);
+        Assert.Equal(HttpStatusCode.Conflict, secondResponse.StatusCode);
+
+        // Assert
+        var ticket = await GetTicketByIdAsync(created.Id, token);
+        var history = ticket.History;
+        Assert.Collection(
+            history,
+            entry =>
+            {
+                Assert.Equal(nameof(TicketStatus.New), entry.Status);
+                Assert.Equal("Анна", entry.Author);
+            },
+            entry =>
+            {
+                Assert.Equal(nameof(TicketStatus.Cancelled), entry.Status);
+                Assert.Equal("Анна", entry.Author);
+            }
+        );
+    }
+
+    [Fact]
+    public async Task CancelTicket_WhenTicketIsInProgress_ReturnsConflict()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+        var ivanToken = await LoginAsync("ivan", TestUsers.IvanPassword);
+
+        var deviceModel = "device";
+        var problem = "problem";
+        var created = await CreateTicketAsync(deviceModel, problem, annaToken);
+
+        await ClaimTicketAsync(created.Id, ivanToken);
+
+        // Act
+        using var annaCancelTicketResponse = await SendCancelTicketRequestAsync(created.Id, annaToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Conflict, annaCancelTicketResponse.StatusCode);
+
+        var inProgressTicket = await GetTicketByIdAsync(created.Id, ivanToken);
+        Assert.Equal(nameof(TicketStatus.InProgress), inProgressTicket.Status);
+        Assert.Equal("Иван", inProgressTicket.MasterName);
+    }
+
+    [Fact]
+    public async Task Ticket_WhenClaimAndCancelOccurConcurrently_OnlyOneSucceeds()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+        var ivanToken = await LoginAsync("ivan", TestUsers.IvanPassword);
+
+        var device = "device";
+        var problem = "problem";
+        var created = await CreateTicketAsync(device, problem, annaToken);
+
+        // Act
+        var annaTask = SendCancelTicketRequestAsync(created.Id, annaToken);
+        var ivanTask = SendClaimTicketRequestAsync(created.Id, ivanToken);
+
+        var result = await Task.WhenAll(annaTask, ivanTask);
+
+        // Assert
+        using var annaResponse = result[0];
+        using var ivanResponse = result[1];
+        var winResponse = Assert.Single(result, t => t.StatusCode == HttpStatusCode.OK);
+        Assert.Single(result, t => t.StatusCode == HttpStatusCode.Conflict);
+
+        var ticket = await GetTicketByIdAsync(created.Id, annaToken);
+
+        var history = ticket.History;
+        Assert.Equal(2, history.Count);
+        Assert.Equal(nameof(TicketStatus.New), history[0].Status);
+        Assert.Equal("Анна", history[0].Author);
+
+        if (winResponse == annaResponse)
+        {
+            Assert.Equal(nameof(TicketStatus.Cancelled), ticket.Status);
+            Assert.Null(ticket.MasterName);
+            Assert.Equal(nameof(TicketStatus.Cancelled), history[1].Status);
+            Assert.Equal("Анна", history[1].Author);
+        }
+        else
+        {
+            Assert.Equal(nameof(TicketStatus.InProgress), ticket.Status);
+            Assert.Equal("Иван", ticket.MasterName);
+            Assert.Equal(nameof(TicketStatus.InProgress), history[1].Status);
+            Assert.Equal("Иван", history[1].Author);
+        }
+    }
+
     private async Task<string> LoginAsync(string login, string password)
     {
         using var client = CreateClient();
@@ -344,6 +525,26 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         using var client = CreateClient(token);
 
         return await client.PostAsync($"/api/tickets/{id}/claim", null);
+    }
+
+    private async Task<HttpResponseMessage> SendCancelTicketRequestAsync(int id, string? token)
+    {
+        using var client = CreateClient(token);
+
+        return await client.PostAsync($"/api/tickets/{id}/cancel", null);
+    }
+
+    private async Task<TicketResponse> CancelTicketAsync(int id, string token)
+    {
+        using var response = await SendCancelTicketRequestAsync(id, token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var ticket = await response.Content.ReadFromJsonAsync<TicketResponse>();
+        Assert.NotNull(ticket);
+        Assert.Equal(id, ticket.Id);
+        Assert.Equal(nameof(TicketStatus.Cancelled), ticket.Status);
+
+        return ticket;
     }
 
     private async Task<TicketResponse> ReadyTicketAsync(int id, string? result, string token)
