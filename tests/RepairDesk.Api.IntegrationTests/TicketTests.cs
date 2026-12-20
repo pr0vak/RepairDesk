@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
 using RepairDesk.Api.Contracts.Auth;
 using RepairDesk.Api.Contracts.Tickets;
 using RepairDesk.Api.IntegrationTests.Infrastructure;
@@ -413,6 +414,55 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         }
     }
 
+    [Fact]
+    public async Task CreateTicket_WithMultipleInvalidFields_ReturnsAllValidationErrors()
+    {
+        // Arrange
+        var token = await LoginAsync("anna", TestUsers.AnnaPassword);
+        var device = "";
+        var problem = "";
+
+        // Act
+        using var response = await SendCreateTicketRequestAsync(device, problem, token);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var details = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(details);
+
+        var errors = details.Errors;
+        Assert.Contains("deviceModel", errors.Keys);
+        Assert.Contains("problem", errors.Keys);
+
+        var errorDeviceModel = Assert.Single(errors["deviceModel"]);
+        var errorProblem = Assert.Single(errors["problem"]);
+        Assert.Equal("Укажите модель устройства длиной от 1 до 120 символов.", errorDeviceModel);
+        Assert.Equal("Укажите описание проблемы длиной от 1 до 2000 символов.", errorProblem);
+    }
+
+    [Theory]
+    [MemberData(nameof(GetResultBoundaryCases))]
+    public async Task ReadyTicket_WithBoundaryResultLengths_ReturnsExpectedStatus(string? value,
+        HttpStatusCode expectedStatusCode)
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+        var ivanToken = await LoginAsync("ivan", TestUsers.IvanPassword);
+
+        var device = "device";
+        var problem = "problem";
+        var created = await CreateTicketAsync(device, problem, annaToken);
+
+        await ClaimTicketAsync(created.Id, ivanToken);
+
+        // Act
+        using var response = await SendReadyTicketRequestAsync(created.Id, value, ivanToken);
+
+        // Assert
+        Assert.Equal(expectedStatusCode, response.StatusCode);
+    }
+
     private async Task<string> LoginAsync(string login, string password)
     {
         using var client = CreateClient();
@@ -547,10 +597,8 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         return ticket;
     }
 
-    private async Task<TicketResponse> ReadyTicketAsync(int id, string? result, string token)
+    private async Task<HttpResponseMessage> SendReadyTicketRequestAsync(int id, string? result, string? token = null)
     {
-        Assert.False(string.IsNullOrWhiteSpace(result));
-
         using var client = CreateClient(token);
 
         var request = new ReadyTicketRequest
@@ -558,7 +606,13 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
             Result = result
         };
 
-        using var readyTicketResponse = await client.PostAsJsonAsync($"/api/tickets/{id}/ready", request);
+        return await client.PostAsJsonAsync($"/api/tickets/{id}/ready", request);
+    }
+
+    private async Task<TicketResponse> ReadyTicketAsync(int id, string? result, string token)
+    {
+        using var readyTicketResponse = await SendReadyTicketRequestAsync(id, result, token);
+
         Assert.Equal(HttpStatusCode.OK, readyTicketResponse.StatusCode);
 
         var readyTicket = await readyTicketResponse.Content.ReadFromJsonAsync<TicketResponse>();
@@ -596,11 +650,27 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         return client;
     }
 
-    public static IEnumerable<object[]> GetTicketBoundaryCases()
+    public static TheoryData<string, string, HttpStatusCode> GetTicketBoundaryCases()
     {
-        yield return [new string('A', 120), new string('A', 10), HttpStatusCode.Created];
-        yield return [new string('A', 121), new string('A', 10), HttpStatusCode.BadRequest];
-        yield return [new string('A', 10), new string('A', 2000), HttpStatusCode.Created];
-        yield return [new string('A', 10), new string('A', 2001), HttpStatusCode.BadRequest];
+        return new TheoryData<string, string, HttpStatusCode>
+        {
+            { new string('A', 120), new string('A', 10), HttpStatusCode.Created },
+            { new string('A', 121), new string('A', 10), HttpStatusCode.BadRequest },
+            { new string('A', 10), new string('A', 2000), HttpStatusCode.Created },
+            { new string('A', 10), new string('A', 2001), HttpStatusCode.BadRequest }
+        };
+    }
+
+    public static TheoryData<string?, HttpStatusCode> GetResultBoundaryCases()
+    {
+        return new TheoryData<string?, HttpStatusCode>
+        {
+            { null, HttpStatusCode.BadRequest },
+            { "", HttpStatusCode.BadRequest },
+            { "   ", HttpStatusCode.BadRequest },
+            { "a", HttpStatusCode.OK },
+            { new string('a', 2000), HttpStatusCode.OK },
+            { new string('b', 2001), HttpStatusCode.BadRequest }
+        };
     }
 }
