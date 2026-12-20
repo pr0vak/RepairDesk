@@ -1,7 +1,7 @@
-using RepairDesk.Api.Extensions;
 using Microsoft.AspNetCore.Identity;
-using RepairDesk.Api.Models;
 using RepairDesk.Api.Data;
+using RepairDesk.Api.Extensions;
+using RepairDesk.Api.Models;
 using RepairDesk.Api.Services;
 using Scalar.AspNetCore;
 
@@ -11,6 +11,7 @@ builder.Services.AddPostgreSqlDbContext(builder.Configuration);
 
 builder.Services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddScoped<DemoUserSeeder>();
+builder.Services.AddScoped<TicketService>();
 builder.Services.AddSingleton<JwtTokenService>();
 
 builder.Services.AddControllers();
@@ -38,5 +39,3 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
-
-public partial class Program { }
