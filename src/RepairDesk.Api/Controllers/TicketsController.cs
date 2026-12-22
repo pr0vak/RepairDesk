@@ -76,7 +76,8 @@ public class TicketsController(TicketService ticketService) : ControllerBase
 
     [HttpGet("mine")]
     [Authorize(Roles = $"{nameof(UserRole.Client)},{nameof(UserRole.Master)}")]
-    public async Task<ActionResult<List<TicketListItemResponse>>> Mine(CancellationToken cancellationToken)
+    public async Task<ActionResult<List<TicketListItemResponse>>> Mine([FromQuery] TicketStatus? status,
+        CancellationToken cancellationToken)
     {
         var subject = User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
 
@@ -87,7 +88,7 @@ public class TicketsController(TicketService ticketService) : ControllerBase
 
         var isMaster = User.IsInRole(nameof(UserRole.Master));
 
-        return Ok(await ticketService.GetMyTicketsAsync(userId, isMaster, cancellationToken));
+        return Ok(await ticketService.GetMyTicketsAsync(userId, isMaster, status, cancellationToken));
     }
 
     [HttpGet("queue")]

@@ -202,11 +202,18 @@ public class TicketService(RepairDeskDbContext dbContext)
     }
 
     public async Task<List<TicketListItemResponse>> GetMyTicketsAsync(Guid userId, bool isMaster,
-        CancellationToken cancellationToken)
+        TicketStatus? status, CancellationToken cancellationToken)
     {
-        return await dbContext.Tickets
+        var query = dbContext.Tickets
             .AsNoTracking()
-            .Where(t => isMaster ? t.MasterId == userId : t.ClientId == userId)
+            .Where(t => isMaster ? t.MasterId == userId : t.ClientId == userId);
+
+        if (status.HasValue)
+        {
+            query = query.Where(t => t.Status == status);
+        }
+
+        return await query
             .OrderByDescending(t => t.CreatedAt)
             .ThenByDescending(t => t.Id)
             .Select(t => new TicketListItemResponse
