@@ -256,3 +256,31 @@ Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
 ### Анна проверяет отменённую заявку (200)
 GET {{baseUrl}}/api/tickets/{{createTicketForCancellation.response.body.$.id}}
 Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Мои заявки (Анна) /mine
+GET {{baseUrl}}/api/tickets/mine
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Мои заявки (Анна) со статусом /mine?status=New
+GET {{baseUrl}}/api/tickets/mine?status=new
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Мои заявки (Анна) со статусом /mine?status=Cancelled
+GET {{baseUrl}}/api/tickets/mine?status=Cancelled
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Мои заявки (Анна) со статусом /mine?status=Unknown
+GET {{baseUrl}}/api/tickets/mine?status=Unknown
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Мои заявки (Анна) со статусом /mine?status=999
+GET {{baseUrl}}/api/tickets/mine?status=999
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Мои заявки (Анна) со статусом /mine?status=0
+GET {{baseUrl}}/api/tickets/mine?status=0
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}
+
+### Мои заявки (Анна) со статусом /mine?status=
+GET {{baseUrl}}/api/tickets/mine?status=
+Authorization: Bearer {{loginAnna.response.body.$.accessToken}}

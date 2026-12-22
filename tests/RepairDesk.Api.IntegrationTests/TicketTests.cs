@@ -463,6 +463,102 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         Assert.Equal(expectedStatusCode, response.StatusCode);
     }
 
+    [Fact]
+    public async Task GetMyTickets_WhenClientFiltersByStatus_ReturnsOnlyOwnMatchingTickets()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+        var dmitryToken = await LoginAsync("dmitry", TestUsers.DmitryPassword);
+
+        var device = "device";
+        var problem = "problem";
+        var firstAnnaTicketTask = CreateTicketAsync(device, problem, annaToken);
+        var secondAnnaTicketTask = CreateTicketAsync(device, problem, annaToken);
+        var firstDmitryTicketTask = CreateTicketAsync(device, problem, dmitryToken);
+        var tickets = await Task.WhenAll(firstAnnaTicketTask, secondAnnaTicketTask, firstDmitryTicketTask);
+
+        var closedAnnaTicketTask = CancelTicketAsync(tickets[0].Id, annaToken);
+        var closedDmitryTicketTask = CancelTicketAsync(tickets[2].Id, dmitryToken);
+        await Task.WhenAll(closedAnnaTicketTask, closedDmitryTicketTask);
+
+        // Act
+        var annaTickets = await GetMyFilteredTicketsAsync("Cancelled", annaToken);
+
+        // Assert
+        var closedAnnaTicketId = tickets[0].Id;
+        var closedDmitryTicketId = tickets[2].Id;
+        Assert.Contains(annaTickets, t => t.Id == closedAnnaTicketId);
+        Assert.DoesNotContain(annaTickets, t => t.Id == tickets[1].Id);
+        Assert.DoesNotContain(annaTickets, t => t.Id == closedDmitryTicketId);
+        Assert.All(annaTickets, ticket => Assert.Equal(nameof(TicketStatus.Cancelled), ticket.Status));
+    }
+
+    [Fact]
+    public async Task GetMyTickets_WhenMasterFiltersByStatus_ReturnsOnlyOwnMatchingTickets()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+        var ivanToken = await LoginAsync("ivan", TestUsers.IvanPassword);
+        var olgaToken = await LoginAsync("olga", TestUsers.OlgaPassword);
+
+        var device = "device";
+        var problem = "problem";
+        var firstTicket = await CreateTicketAsync(device, problem, annaToken);
+        var secondTicket = await CreateTicketAsync(device, problem, annaToken);
+        var thirdTicket = await CreateTicketAsync(device, problem, annaToken);
+
+        await ClaimTicketAsync(firstTicket.Id, ivanToken);
+        await ClaimTicketAsync(secondTicket.Id, ivanToken);
+        await ClaimTicketAsync(thirdTicket.Id, olgaToken);
+
+        await ReadyTicketAsync(secondTicket.Id, "result", ivanToken);
+
+        // Act
+        var readyIvanTickets = await GetMyFilteredTicketsAsync("Ready", ivanToken);
+        var inProgressIvanTickets = await GetMyFilteredTicketsAsync("InProgress", ivanToken);
+        var inProgressOlgaTickets = await GetMyFilteredTicketsAsync("InProgress", olgaToken);
+
+        // Assert
+        Assert.Contains(readyIvanTickets, t => t.Id == secondTicket.Id);
+        Assert.DoesNotContain(readyIvanTickets, t => t.Id == firstTicket.Id || t.Id == thirdTicket.Id);
+        Assert.Contains(inProgressIvanTickets, t => t.Id == firstTicket.Id);
+        Assert.DoesNotContain(inProgressIvanTickets, t => t.Id == thirdTicket.Id);
+        Assert.Contains(inProgressOlgaTickets, t => t.Id == thirdTicket.Id);
+        Assert.DoesNotContain(inProgressOlgaTickets, t => t.Id == firstTicket.Id);
+    }
+
+    [Fact]
+    public async Task GetMyTickets_WhenNoTicketsMatchStatus_ReturnsEmptyList()
+    {
+        // Arrange
+        var ivanToken = await LoginAsync("ivan", TestUsers.IvanPassword);
+
+        // Act
+        var newIvanTickets = await GetMyFilteredTicketsAsync("New", ivanToken);
+
+        // Assert
+        Assert.Empty(newIvanTickets);
+    }
+
+
+    [Theory]
+    [InlineData("Unknown")]
+    [InlineData("999")]
+    public async Task GetMyTickets_WithInvalidStatus_ReturnsBadRequest(string value)
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        // Act
+        using var filteredTicketsResponse = await SendGetMyFilteredTicketsRequestAsync(value, annaToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, filteredTicketsResponse.StatusCode);
+        var problemErrors = await filteredTicketsResponse.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(problemErrors);
+        Assert.Contains("status", problemErrors.Errors.Keys);
+    }
+
     private async Task<string> LoginAsync(string login, string password)
     {
         using var client = CreateClient();
@@ -536,6 +632,24 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         using var client = CreateClient(token);
 
         using var ticketsResponse = await client.GetAsync("/api/tickets/mine");
+        Assert.Equal(HttpStatusCode.OK, ticketsResponse.StatusCode);
+
+        var tickets = await ticketsResponse.Content.ReadFromJsonAsync<List<TicketListItemResponse>>();
+        Assert.NotNull(tickets);
+
+        return tickets;
+    }
+
+    private async Task<HttpResponseMessage> SendGetMyFilteredTicketsRequestAsync(string status, string token)
+    {
+        using var client = CreateClient(token);
+
+        return await client.GetAsync($"/api/tickets/mine?status={status}");
+    }
+
+    private async Task<List<TicketListItemResponse>> GetMyFilteredTicketsAsync(string status, string token)
+    {
+        using var ticketsResponse = await SendGetMyFilteredTicketsRequestAsync(status, token);
         Assert.Equal(HttpStatusCode.OK, ticketsResponse.StatusCode);
 
         var tickets = await ticketsResponse.Content.ReadFromJsonAsync<List<TicketListItemResponse>>();
