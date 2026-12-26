@@ -1,15 +1,19 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
 using RepairDesk.Api.Contracts.Auth;
+using RepairDesk.Api.Contracts.Common;
 using RepairDesk.Api.Contracts.Tickets;
 using RepairDesk.Api.IntegrationTests.Infrastructure;
 using RepairDesk.Api.Models;
 
 namespace RepairDesk.Api.IntegrationTests;
 
-public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixture<RepairDeskWebApplicationFactory>
+public class TicketTests(RepairDeskWebApplicationFactory factory)
+    : IClassFixture<RepairDeskWebApplicationFactory>
 {
     [Fact]
     public async Task CreateTicket_WithValidData_ReturnsCreated()
@@ -43,8 +47,14 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         var dmitryToken = await LoginAsync("dmitry", TestUsers.DmitryPassword);
 
         // Act
-        using var getTicketAnnaResponse = await SendGetTicketByIdRequestAsync(createdTicket.Id, annaToken);
-        using var getTicketDmitryResponse = await SendGetTicketByIdRequestAsync(createdTicket.Id, dmitryToken);
+        using var getTicketAnnaResponse = await SendGetTicketByIdRequestAsync(
+            createdTicket.Id,
+            annaToken
+        );
+        using var getTicketDmitryResponse = await SendGetTicketByIdRequestAsync(
+            createdTicket.Id,
+            dmitryToken
+        );
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, getTicketAnnaResponse.StatusCode);
@@ -88,7 +98,10 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
     [InlineData("Корректная модель", null)]
     [InlineData("Корректная модель", "")]
     [InlineData("Корректная модель", " ")]
-    public async Task CreateTicket_WithInvalidData_ReturnsBadRequest(string? deviceModel, string? problem)
+    public async Task CreateTicket_WithInvalidData_ReturnsBadRequest(
+        string? deviceModel,
+        string? problem
+    )
     {
         // Arrange
         var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
@@ -102,8 +115,11 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
 
     [Theory]
     [MemberData(nameof(GetTicketBoundaryCases))]
-    public async Task CreateTicket_WithBoundaryLengths_ReturnsExpectedStatus(string deviceModel, string problem,
-        HttpStatusCode expectedStatus)
+    public async Task CreateTicket_WithBoundaryLengths_ReturnsExpectedStatus(
+        string deviceModel,
+        string problem,
+        HttpStatusCode expectedStatus
+    )
     {
         // Arrange
         var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
@@ -127,11 +143,11 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         var dmitryTicket = await CreateTicketAsync(deviceModel, problem, dmitryToken);
 
         // Act
-        var tickets = await GetMyTicketsAsync(annaToken);
+        var pagedResponse = await GetMyTicketsAsync(annaToken);
 
         // Assert
-        Assert.Contains(tickets, t => t.Id == annaTicket.Id);
-        Assert.DoesNotContain(tickets, t => t.Id == dmitryTicket.Id);
+        Assert.Contains(pagedResponse.Items, t => t.Id == annaTicket.Id);
+        Assert.DoesNotContain(pagedResponse.Items, t => t.Id == dmitryTicket.Id);
     }
 
     [Fact]
@@ -268,8 +284,10 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
 
         var ivanTickets = await GetQueueAsync(ivanToken);
         Assert.DoesNotContain(ivanTickets, t => t.Id == createdTicket.Id);
-        var annaTickets = await GetMyTicketsAsync(annaToken);
-        Assert.Contains(annaTickets, t => t.Id == createdTicket.Id && t.Status == nameof(TicketStatus.Cancelled));
+        var pagedResponse = await GetMyTicketsAsync(annaToken);
+        Assert.Contains(pagedResponse.Items, t =>
+            t.Id == createdTicket.Id && t.Status == nameof(TicketStatus.Cancelled)
+        );
     }
 
     [Fact]
@@ -284,7 +302,10 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         var createdTicket = await CreateTicketAsync(deviceModel, problem, annaToken);
 
         // Act
-        using var dmitryCancelTicketResponse = await SendCancelTicketRequestAsync(createdTicket.Id, dmitryToken);
+        using var dmitryCancelTicketResponse = await SendCancelTicketRequestAsync(
+            createdTicket.Id,
+            dmitryToken
+        );
         Assert.Equal(HttpStatusCode.NotFound, dmitryCancelTicketResponse.StatusCode);
         var annaTicket = await GetTicketByIdAsync(createdTicket.Id, annaToken);
 
@@ -305,7 +326,10 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         var createdTicket = await CreateTicketAsync(deviceModel, problem, annaToken);
 
         // Act
-        using var ivanCancelTicketResponse = await SendCancelTicketRequestAsync(createdTicket.Id, ivanToken);
+        using var ivanCancelTicketResponse = await SendCancelTicketRequestAsync(
+            createdTicket.Id,
+            ivanToken
+        );
 
         // Assert
         Assert.Equal(HttpStatusCode.Forbidden, ivanCancelTicketResponse.StatusCode);
@@ -358,7 +382,10 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         await ClaimTicketAsync(created.Id, ivanToken);
 
         // Act
-        using var annaCancelTicketResponse = await SendCancelTicketRequestAsync(created.Id, annaToken);
+        using var annaCancelTicketResponse = await SendCancelTicketRequestAsync(
+            created.Id,
+            annaToken
+        );
 
         // Assert
         Assert.Equal(HttpStatusCode.Conflict, annaCancelTicketResponse.StatusCode);
@@ -443,8 +470,10 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
 
     [Theory]
     [MemberData(nameof(GetResultBoundaryCases))]
-    public async Task ReadyTicket_WithBoundaryResultLengths_ReturnsExpectedStatus(string? value,
-        HttpStatusCode expectedStatusCode)
+    public async Task ReadyTicket_WithBoundaryResultLengths_ReturnsExpectedStatus(
+        string? value,
+        HttpStatusCode expectedStatusCode
+    )
     {
         // Arrange
         var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
@@ -475,22 +504,28 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         var firstAnnaTicketTask = CreateTicketAsync(device, problem, annaToken);
         var secondAnnaTicketTask = CreateTicketAsync(device, problem, annaToken);
         var firstDmitryTicketTask = CreateTicketAsync(device, problem, dmitryToken);
-        var tickets = await Task.WhenAll(firstAnnaTicketTask, secondAnnaTicketTask, firstDmitryTicketTask);
+        var tickets = await Task.WhenAll(
+            firstAnnaTicketTask,
+            secondAnnaTicketTask,
+            firstDmitryTicketTask
+        );
 
         var closedAnnaTicketTask = CancelTicketAsync(tickets[0].Id, annaToken);
         var closedDmitryTicketTask = CancelTicketAsync(tickets[2].Id, dmitryToken);
         await Task.WhenAll(closedAnnaTicketTask, closedDmitryTicketTask);
 
         // Act
-        var annaTickets = await GetMyFilteredTicketsAsync("Cancelled", annaToken);
+        var pagedResponse = await GetMyTicketsAsync(annaToken, "Cancelled");
 
         // Assert
         var closedAnnaTicketId = tickets[0].Id;
         var closedDmitryTicketId = tickets[2].Id;
-        Assert.Contains(annaTickets, t => t.Id == closedAnnaTicketId);
-        Assert.DoesNotContain(annaTickets, t => t.Id == tickets[1].Id);
-        Assert.DoesNotContain(annaTickets, t => t.Id == closedDmitryTicketId);
-        Assert.All(annaTickets, ticket => Assert.Equal(nameof(TicketStatus.Cancelled), ticket.Status));
+        Assert.Contains(pagedResponse.Items, t => t.Id == closedAnnaTicketId);
+        Assert.DoesNotContain(pagedResponse.Items, t => t.Id == tickets[1].Id);
+        Assert.DoesNotContain(pagedResponse.Items, t => t.Id == closedDmitryTicketId);
+        Assert.All(pagedResponse.Items, ticket =>
+            Assert.Equal(nameof(TicketStatus.Cancelled), ticket.Status)
+        );
     }
 
     [Fact]
@@ -514,17 +549,19 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         await ReadyTicketAsync(secondTicket.Id, "result", ivanToken);
 
         // Act
-        var readyIvanTickets = await GetMyFilteredTicketsAsync("Ready", ivanToken);
-        var inProgressIvanTickets = await GetMyFilteredTicketsAsync("InProgress", ivanToken);
-        var inProgressOlgaTickets = await GetMyFilteredTicketsAsync("InProgress", olgaToken);
+        var readyIvanTickets = await GetMyTicketsAsync(ivanToken, "Ready");
+        var inProgressIvanTickets = await GetMyTicketsAsync(ivanToken, "InProgress");
+        var inProgressOlgaTickets = await GetMyTicketsAsync(olgaToken, "InProgress");
 
         // Assert
-        Assert.Contains(readyIvanTickets, t => t.Id == secondTicket.Id);
-        Assert.DoesNotContain(readyIvanTickets, t => t.Id == firstTicket.Id || t.Id == thirdTicket.Id);
-        Assert.Contains(inProgressIvanTickets, t => t.Id == firstTicket.Id);
-        Assert.DoesNotContain(inProgressIvanTickets, t => t.Id == thirdTicket.Id);
-        Assert.Contains(inProgressOlgaTickets, t => t.Id == thirdTicket.Id);
-        Assert.DoesNotContain(inProgressOlgaTickets, t => t.Id == firstTicket.Id);
+        Assert.Contains(readyIvanTickets.Items, t => t.Id == secondTicket.Id);
+        Assert.DoesNotContain(readyIvanTickets.Items, t =>
+            t.Id == firstTicket.Id || t.Id == thirdTicket.Id
+        );
+        Assert.Contains(inProgressIvanTickets.Items, t => t.Id == firstTicket.Id);
+        Assert.DoesNotContain(inProgressIvanTickets.Items, t => t.Id == thirdTicket.Id);
+        Assert.Contains(inProgressOlgaTickets.Items, t => t.Id == thirdTicket.Id);
+        Assert.DoesNotContain(inProgressOlgaTickets.Items, t => t.Id == firstTicket.Id);
     }
 
     [Fact]
@@ -534,12 +571,11 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         var ivanToken = await LoginAsync("ivan", TestUsers.IvanPassword);
 
         // Act
-        var newIvanTickets = await GetMyFilteredTicketsAsync("New", ivanToken);
+        var newIvanTickets = await GetMyTicketsAsync(ivanToken, "New");
 
         // Assert
-        Assert.Empty(newIvanTickets);
+        Assert.Empty(newIvanTickets.Items);
     }
-
 
     [Theory]
     [InlineData("Unknown")]
@@ -550,24 +586,226 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
 
         // Act
-        using var filteredTicketsResponse = await SendGetMyFilteredTicketsRequestAsync(value, annaToken);
+        using var filteredTicketsResponse = await SendGetMyTicketsRequestAsync(annaToken, value);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, filteredTicketsResponse.StatusCode);
-        var problemErrors = await filteredTicketsResponse.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        var problemErrors =
+            await filteredTicketsResponse.Content.ReadFromJsonAsync<ValidationProblemDetails>();
         Assert.NotNull(problemErrors);
         Assert.Contains("status", problemErrors.Errors.Keys);
+    }
+
+    [Fact]
+    public async Task GetMyTickets_WhenFirstPageRequested_ReturnsNewestTickets()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        var device = "device";
+        var problem = "problem";
+        await CreateTicketAsync(device, problem, annaToken);
+        var secondTicket = await CreateTicketAsync(device, problem, annaToken);
+        var thirdTicket = await CreateTicketAsync(device, problem, annaToken);
+
+        var page = 1;
+        var pageSize = 2;
+
+        // Act
+        var pagedResponse = await GetMyTicketsAsync(annaToken, page: page, pageSize: pageSize);
+
+        // Assert
+        Assert.Equal(page, pagedResponse.Page);
+        Assert.Equal(pageSize, pagedResponse.PageSize);
+        Assert.Collection(
+            pagedResponse.Items,
+            item =>
+            {
+                Assert.Equal(thirdTicket.Id, item.Id);
+            },
+            item =>
+            {
+                Assert.Equal(secondTicket.Id, item.Id);
+            }
+        );
+        Assert.False(pagedResponse.HasPreviousPage);
+        Assert.True(pagedResponse.HasNextPage);
+        Assert.True(pagedResponse.TotalCount >= 3);
+        Assert.True(pagedResponse.TotalPages >= 2);
+    }
+
+    [Fact]
+    public async Task GetMyTickets_WhenSecondPageRequested_ReturnsNewestTickets()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        var device = "device";
+        var problem = "problem";
+        var firstTicket = await CreateTicketAsync(device, problem, annaToken);
+        var secondTicket = await CreateTicketAsync(device, problem, annaToken);
+        var thirdTicket = await CreateTicketAsync(device, problem, annaToken);
+
+        var page = 2;
+        var pageSize = 2;
+
+        // Act
+        var pagedResponse = await GetMyTicketsAsync(annaToken, page: page, pageSize: pageSize);
+
+        // Assert
+        Assert.Equal(page, pagedResponse.Page);
+        Assert.Equal(pageSize, pagedResponse.PageSize);
+        Assert.Equal(firstTicket.Id, pagedResponse.Items.FirstOrDefault()?.Id);
+        Assert.True(pagedResponse.HasPreviousPage);
+        Assert.DoesNotContain(pagedResponse.Items, t => t.Id == secondTicket.Id || t.Id == thirdTicket.Id);
+    }
+
+    [Fact]
+    public async Task GetMyTickets_WhenOffsetExceedsIntRange_ReturnsEmptyPage()
+    {
+        // Arrange
+        var token = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        await CreateTicketAsync("device", "problem", token);
+
+        var page = 1_073_741_825;
+        var pageSize = 4;
+
+        // Act
+        var pagedResponse = await GetMyTicketsAsync(token, null, page, pageSize);
+
+        // Assert
+        Assert.Empty(pagedResponse.Items);
+        Assert.Equal(page, pagedResponse.Page);
+        Assert.Equal(pageSize, pagedResponse.PageSize);
+        Assert.True(pagedResponse.TotalCount >= 1);
+        Assert.False(pagedResponse.HasNextPage);
+    }
+
+    [Theory]
+    [InlineData(0, null, "page")]
+    [InlineData(-1, null, "page")]
+    [InlineData(null, 0, "pageSize")]
+    [InlineData(null, 101, "pageSize")]
+    public async Task GetMyTickets_WithInvalidPagination_ReturnsBadRequest(int? page, int? pageSize, string keyError)
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        await CreateTicketAsync("device", "problem", annaToken);
+
+        // Act
+        using var response = await SendGetMyTicketsRequestAsync(annaToken, null, page, pageSize);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(errors);
+        Assert.Contains(errors.Errors, pair => pair.Key == keyError);
+    }
+
+    [Fact]
+    public async Task GetMyTickets_WithNonNumericPage_ReturnsBadRequest()
+    {
+        // Arrange
+        var annaToken = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        await CreateTicketAsync("device", "problem", annaToken);
+
+        var client = CreateClient(annaToken);
+
+        // Act
+        using var response = await client.GetAsync("/api/tickets/mine?page=abc");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.NotNull(errors);
+        Assert.Contains(errors.Errors, pair => pair.Key == "page");
+    }
+
+
+    [Fact]
+    public async Task GetMyTickets_WithoutPaginationParameters_UsesDefaultPagination()
+    {
+        // Arrange
+        var token = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        // Act
+        var pagedResponse = await GetMyTicketsAsync(token);
+
+        // Assert
+        Assert.Equal(1, pagedResponse.Page);
+        Assert.Equal(20, pagedResponse.PageSize);
+        Assert.False(pagedResponse.HasPreviousPage);
+    }
+
+    [Fact]
+    public async Task GetMyTickets_WhenPageRequested_ReturnsPaginationMetadataInJson()
+    {
+        // Arrange
+        var token = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        var created = await CreateTicketAsync("device", "problem", token);
+
+        var page = 1;
+        var pageSize = 1;
+
+        // Act
+        using var response = await SendGetMyTicketsRequestAsync(token, null, page, pageSize);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var jsonDocument = await response.Content.ReadFromJsonAsync<JsonDocument>();
+        Assert.NotNull(jsonDocument);
+
+        var rootElement = jsonDocument.RootElement;
+        var totalPages = rootElement.GetProperty("totalPages").GetInt32();
+        var totalCount = rootElement.GetProperty("totalCount").GetInt32();
+        var hasPreviousPage = rootElement.GetProperty("hasPreviousPage").GetBoolean();
+        var hasNextPage = rootElement.GetProperty("hasNextPage").GetBoolean();
+
+        Assert.Equal(totalPages, totalCount);
+        Assert.False(hasPreviousPage);
+        Assert.Equal(hasNextPage, totalCount > 1);
+        Assert.True(totalCount >= 1);
+    }
+
+    [Fact]
+    public async Task GetMyTickets_WhenPagingWithStatusFilter_ReturnsPageAndTotalCountForMatchingTickets()
+    {
+        // Arrange
+        var token = await LoginAsync("anna", TestUsers.AnnaPassword);
+
+        var cancelledTicketsBeforeCreate = await GetMyTicketsAsync(token, "cancelled");
+        var countCancelledTicketBeforeCreate = cancelledTicketsBeforeCreate.TotalCount;
+
+        var firstTicket = await CreateTicketAsync("device", "problem", token);
+        var secondTicket = await CreateTicketAsync("device", "problem", token);
+        await CreateTicketAsync("device", "problem", token);
+
+        await CancelTicketAsync(firstTicket.Id, token);
+        await CancelTicketAsync(secondTicket.Id, token);
+
+        var page = 1;
+        var pageSize = 1;
+
+        // Act
+        var cancelledTicketsAfterCreate = await GetMyTicketsAsync(token, "cancelled", page, pageSize);
+
+        // Assert
+        Assert.Equal(countCancelledTicketBeforeCreate + 2, cancelledTicketsAfterCreate.TotalCount);
+
+        var ticket = Assert.Single(cancelledTicketsAfterCreate.Items);
+        Assert.Equal(nameof(TicketStatus.Cancelled), ticket.Status);
     }
 
     private async Task<string> LoginAsync(string login, string password)
     {
         using var client = CreateClient();
 
-        var request = new LoginRequest
-        {
-            Login = login,
-            Password = password
-        };
+        var request = new LoginRequest { Login = login, Password = password };
 
         using var loginResponse = await client.PostAsJsonAsync("/api/auth/login", request);
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
@@ -579,7 +817,11 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         return result.AccessToken;
     }
 
-    private async Task<TicketResponse> CreateTicketAsync(string deviceModel, string problem, string token)
+    private async Task<TicketResponse> CreateTicketAsync(
+        string deviceModel,
+        string problem,
+        string token
+    )
     {
         using var response = await SendCreateTicketRequestAsync(deviceModel, problem, token);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -589,20 +831,24 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         Assert.True(createdTicket.Id > 0);
         Assert.Equal(nameof(TicketStatus.New), createdTicket.Status);
         Assert.NotNull(response.Headers.Location);
-        Assert.Equal($"/api/tickets/{createdTicket.Id}", response.Headers.Location.AbsolutePath, ignoreCase: true);
+        Assert.Equal(
+            $"/api/tickets/{createdTicket.Id}",
+            response.Headers.Location.AbsolutePath,
+            ignoreCase: true
+        );
 
         return createdTicket;
     }
 
-    private async Task<HttpResponseMessage> SendCreateTicketRequestAsync(string? deviceModel, string? problem, string? token = null)
+    private async Task<HttpResponseMessage> SendCreateTicketRequestAsync(
+        string? deviceModel,
+        string? problem,
+        string? token = null
+    )
     {
         using var client = CreateClient(token);
 
-        var request = new CreateTicketRequest
-        {
-            DeviceModel = deviceModel,
-            Problem = problem
-        };
+        var request = new CreateTicketRequest { DeviceModel = deviceModel, Problem = problem };
 
         return await client.PostAsJsonAsync("/api/tickets", request);
     }
@@ -620,42 +866,57 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         return ticket;
     }
 
-    private async Task<HttpResponseMessage> SendGetTicketByIdRequestAsync(int id, string? token = null)
+    private async Task<HttpResponseMessage> SendGetTicketByIdRequestAsync(
+        int id,
+        string? token = null
+    )
     {
         using var client = CreateClient(token);
 
         return await client.GetAsync($"/api/tickets/{id}");
     }
 
-    private async Task<List<TicketListItemResponse>> GetMyTicketsAsync(string token)
+    private async Task<PagedResponse<TicketListItemResponse>> GetMyTicketsAsync(
+        string token,
+        string? status = null,
+        int? page = null,
+        int? pageSize = null
+    )
+    {
+        using var ticketsResponse = await SendGetMyTicketsRequestAsync(
+            token,
+            status,
+            page,
+            pageSize
+        );
+        Assert.Equal(HttpStatusCode.OK, ticketsResponse.StatusCode);
+
+        var pagedResponse = await ticketsResponse.Content.ReadFromJsonAsync<
+            PagedResponse<TicketListItemResponse>
+        >();
+        Assert.NotNull(pagedResponse);
+
+        return pagedResponse;
+    }
+
+    private async Task<HttpResponseMessage> SendGetMyTicketsRequestAsync(
+        string token,
+        string? status = null,
+        int? page = null,
+        int? pageSize = null
+    )
     {
         using var client = CreateClient(token);
 
-        using var ticketsResponse = await client.GetAsync("/api/tickets/mine");
-        Assert.Equal(HttpStatusCode.OK, ticketsResponse.StatusCode);
+        var url = "/api/tickets/mine";
+        var queryParams = new Dictionary<string, string?>
+        {
+            ["status"] = status,
+            ["page"] = page?.ToString(),
+            ["pageSize"] = pageSize?.ToString(),
+        };
 
-        var tickets = await ticketsResponse.Content.ReadFromJsonAsync<List<TicketListItemResponse>>();
-        Assert.NotNull(tickets);
-
-        return tickets;
-    }
-
-    private async Task<HttpResponseMessage> SendGetMyFilteredTicketsRequestAsync(string status, string token)
-    {
-        using var client = CreateClient(token);
-
-        return await client.GetAsync($"/api/tickets/mine?status={status}");
-    }
-
-    private async Task<List<TicketListItemResponse>> GetMyFilteredTicketsAsync(string status, string token)
-    {
-        using var ticketsResponse = await SendGetMyFilteredTicketsRequestAsync(status, token);
-        Assert.Equal(HttpStatusCode.OK, ticketsResponse.StatusCode);
-
-        var tickets = await ticketsResponse.Content.ReadFromJsonAsync<List<TicketListItemResponse>>();
-        Assert.NotNull(tickets);
-
-        return tickets;
+        return await client.GetAsync(QueryHelpers.AddQueryString(url, queryParams));
     }
 
     private async Task<List<TicketListItemResponse>> GetQueueAsync(string token)
@@ -665,7 +926,9 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         using var ticketsResponse = await client.GetAsync("/api/tickets/queue");
         Assert.Equal(HttpStatusCode.OK, ticketsResponse.StatusCode);
 
-        var tickets = await ticketsResponse.Content.ReadFromJsonAsync<List<TicketListItemResponse>>();
+        var tickets = await ticketsResponse.Content.ReadFromJsonAsync<
+            List<TicketListItemResponse>
+        >();
         Assert.NotNull(tickets);
 
         return tickets;
@@ -711,14 +974,15 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
         return ticket;
     }
 
-    private async Task<HttpResponseMessage> SendReadyTicketRequestAsync(int id, string? result, string? token = null)
+    private async Task<HttpResponseMessage> SendReadyTicketRequestAsync(
+        int id,
+        string? result,
+        string? token = null
+    )
     {
         using var client = CreateClient(token);
 
-        var request = new ReadyTicketRequest
-        {
-            Result = result
-        };
+        var request = new ReadyTicketRequest { Result = result };
 
         return await client.PostAsJsonAsync($"/api/tickets/{id}/ready", request);
     }
@@ -758,7 +1022,10 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
 
         if (!string.IsNullOrWhiteSpace(token))
         {
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+                "Bearer",
+                token
+            );
         }
 
         return client;
@@ -771,7 +1038,7 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
             { new string('A', 120), new string('A', 10), HttpStatusCode.Created },
             { new string('A', 121), new string('A', 10), HttpStatusCode.BadRequest },
             { new string('A', 10), new string('A', 2000), HttpStatusCode.Created },
-            { new string('A', 10), new string('A', 2001), HttpStatusCode.BadRequest }
+            { new string('A', 10), new string('A', 2001), HttpStatusCode.BadRequest },
         };
     }
 
@@ -784,7 +1051,7 @@ public class TicketTests(RepairDeskWebApplicationFactory factory) : IClassFixtur
             { "   ", HttpStatusCode.BadRequest },
             { "a", HttpStatusCode.OK },
             { new string('a', 2000), HttpStatusCode.OK },
-            { new string('b', 2001), HttpStatusCode.BadRequest }
+            { new string('b', 2001), HttpStatusCode.BadRequest },
         };
     }
 }
